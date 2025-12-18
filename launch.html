@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>啟動智慧申報</title>
+  <script src="https://cdn.jsdelivr.net/npm/fhirclient/build/fhir-client.js"></script>
+  <script>
+    FHIR.oauth2.authorize({
+      client_id: "your-client-id",
+      scope: "launch/patient patient/Patient.read patient/Observation.read",
+      redirect_uri: "https://your-domain.com/index.html",
+      iss: "https://thas.mohw.gov.tw/v/r4/fhir"
+    });
+  </script>
+</head>
+<body>
+  <p>正在啟動智慧申報應用，請稍候...</p>
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>智慧申報檢核</title>
+  <script src="https://unpkg.com/@hapimodule/fhirclient@latest/build/fhir-client.js"></script>
+  <script>
+    function loadForPatient(client, patientId) {
+      document.getElementById("decision").className = "";
+      document.getElementById("decision").innerText = "載入中...";
+      client.request(`Condition?patient=${patientId}&_count=100`).then(function(condBundle) {
+        client.request(`Observation?patient=${patientId}&code=4548-4&_count=100`).then(function(obsBundle) {
+          const hasDiabetes = hasDiabetesE11(condBundle);
+          const hba1cObs = extractHba1cObservations(obsBundle);
+          const result = evaluateHba1cRules(hasDiabetes, hba1cObs);
+          renderDecision(result);
+        });
+      });
+    }
+
+    function hasDiabetesE11(condBundle) {
+      if (!condBundle.entry) return false;
+      return condBundle.entry.some(entry => {
+        const code = entry.resource.code.coding.find(c => c.system === "http://hl7.org/fhir/sid/icd-10");
+        return code && code.code.startsWith("E11");
+      });
+    }
+
+    function extractHba1cObservations(obsBundle) {
+      if (!obsBundle.entry) return [];
+      return obsBundle.entry.map(entry => entry.resource);
+    }
+
+    function evaluateHba1cRules(hasDiabetes, hba1cObs) {
+      if (!hasDiabetes && hba1cObs.length > 0) {
+        return { status: "NG", message: "診斷不足，無法申報 HbA1c" };
+      }
+      if (hasDiabetes && hba1cObs.length > 1) {
+        return { status: "WARNING", message: "同日重複申報 HbA1c，請確認必要性" };
+      }
+      if (hasDiabetes && hba1cObs.length === 1) {
+        return { status: "OK", message: "符合申報條件" };
+      }
+      return { status: "NG", message: "其他問題" };
+    }
+
+    function renderDecision(result) {
+      const decisionEl = document.getElementById("decision");
+      decisionEl.className = result.status;
+      decisionEl.innerText = result.message;
+    }
+
+    function onPatientChange() {
+      const select = document.getElementById("patientSelect");
+      const patientId = select.value;
+      const client = fhir({
+        serverUrl: "https://thas.mohw.gov.tw/v/r4/fhir"
+      });
+      loadForPatient(client, patientId);
+    }
+  </script>
+  <style>
+    .OK { color: green; }
+    .NG { color: red; }
+    .WARNING { color: orange; }
+  </style>
+</head>
+<body>
+  <h1>智慧申報檢核</h1>
+  <label for="patientSelect">選擇病人：</label>
+  <select id="patientSelect" onchange="onPatientChange()">
+    <option value="680273">H1：糖尿病＋HbA1c 1 次（可正常申報）</option>
+    <option value="680289">H2：無糖尿病＋HbA1c 1 次（診斷不足）</option>
+    <option value="680304">H3：糖尿病＋HbA1c 2 次（疑似重複申報）</option>
+  </select>
+  <div id="decision"></div>
+</body>
+</html>
